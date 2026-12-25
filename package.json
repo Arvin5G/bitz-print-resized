@@ -1,0 +1,23 @@
+{
+  "name": "bitz-print-resized",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5",
+    "vite-plugin-pwa": "^2.0.0"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "docx": "^9.21.0",
+    "jspdf": "^4.2.1",
+    "jszip": "^3.10.2",
+    "lucide": "^1.96.0"
+  }
+}
