@@ -37,11 +37,52 @@ export const PHOTO_PRESETS = [
   { id: 'sticker-7cm', name: 'Square 7 × 7 cm', widthMm: 70, heightMm: 70 },
 ];
 
+// Medusa-inspired switchable UI color palettes (each supports Light & Dark mode)
+export const COLOR_PALETTES = [
+  {
+    id: 'default',
+    name: 'Medusa',
+    primary: '#8e6cef',
+    lightBg: '#ffffff',
+    lightBgSec: '#F0F3F8',
+    darkBg: '#1A1A1D',
+    darkBgSec: '#2B2B30',
+  },
+  {
+    id: 'vintage',
+    name: 'Vintage',
+    primary: '#C96868',
+    lightBg: '#FFF4EA',
+    lightBgSec: '#FFFFFF',
+    darkBg: '#131010',
+    darkBgSec: '#2B2014',
+  },
+  {
+    id: 'funky',
+    name: 'Funky',
+    primary: '#7EACB5',
+    lightBg: '#FADFA1',
+    lightBgSec: '#FFF4EA',
+    darkBg: '#131010',
+    darkBgSec: '#2B2014',
+  },
+  {
+    id: 'eco',
+    name: 'Eco',
+    primary: '#77B254',
+    lightBg: '#E1FFBB',
+    lightBgSec: '#F5F5F5',
+    darkBg: '#16423C',
+    darkBgSec: '#235950',
+  },
+];
+
 // Curated workspace background themes (paired seamlessly with Light & Dark mode)
 export const BG_THEMES = [
+  { id: 'studio', name: 'Theme', previewLight: 'linear-gradient(135deg,#F0F3F8,#e4e8f0)', previewDark: 'linear-gradient(135deg,#242428,#1A1A1D)' },
   { id: 'linen', name: 'Linen', previewLight: '#eceae3', previewDark: '#171614' },
   { id: 'alabaster', name: 'Clean', previewLight: '#f1f2f0', previewDark: '#121415' },
-  { id: 'mist-teal', name: 'Mist Teal', previewLight: 'linear-gradient(135deg,#dff0ed,#d6e9e6)', previewDark: 'linear-gradient(135deg,#0d1d1c,#0c1718)' },
+  { id: 'mist-violet', name: 'Iris', previewLight: 'linear-gradient(135deg,#ece7fb,#e2daf8)', previewDark: 'linear-gradient(135deg,#1d192b,#14111e)' },
   { id: 'cloud-blue', name: 'Cloud', previewLight: 'linear-gradient(135deg,#e1ecf5,#d9e5f0)', previewDark: 'linear-gradient(135deg,#101924,#0e141c)' },
   { id: 'blush-sand', name: 'Sand', previewLight: 'linear-gradient(135deg,#f3e6e1,#e9dbd4)', previewDark: 'linear-gradient(135deg,#211817,#171211)' },
   { id: 'matcha', name: 'Matcha', previewLight: 'linear-gradient(135deg,#e4ecdf,#dae5d3)', previewDark: 'linear-gradient(135deg,#141c13,#101510)' },

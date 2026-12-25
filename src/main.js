@@ -1,9 +1,9 @@
 // Bundled offline fonts (zero CDN requests, 100% offline-ready)
-import '@fontsource/plus-jakarta-sans/400.css';
-import '@fontsource/plus-jakarta-sans/500.css';
-import '@fontsource/plus-jakarta-sans/600.css';
-import '@fontsource/plus-jakarta-sans/700.css';
-import '@fontsource/plus-jakarta-sans/800.css';
+import '@fontsource/audiowide/400.css';
+import '@fontsource/lato/300.css';
+import '@fontsource/lato/400.css';
+import '@fontsource/lato/700.css';
+import '@fontsource/lato/900.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
 
@@ -22,6 +22,7 @@ import {
 import {
   PAPER_PRESETS,
   PHOTO_PRESETS,
+  COLOR_PALETTES,
   BG_THEMES,
   CROP_ANCHORS,
 } from './core/presets.js';
@@ -29,6 +30,7 @@ import {
   computeLayout,
   computeMaxPerPage,
   getPrintableArea,
+  normalizeCopies,
 } from './core/layout.js';
 import { loadImageElement, renderPageToCanvas } from './core/renderer.js';
 import {
@@ -51,10 +53,13 @@ import { iconSvg } from './core/icons.js';
 // State
 // ---------------------------------------------------------------------------
 
+const VALID_PALETTE_IDS = COLOR_PALETTES.map((p) => p.id);
+
 const DEFAULT_PREFS = {
   theme: 'light',
-  bgTheme: 'linen',
-  customBgColor: '#e6ebe9',
+  palette: 'default',
+  bgTheme: 'studio',
+  customBgColor: '#F0F3F8',
   showGrain: true,
   defaultUnit: 'in',
   dpi: 300,
@@ -85,6 +90,7 @@ const DEFAULT_PREFS = {
 const saved = loadPrefs();
 const state = {
   theme: saved?.theme === 'dark' ? 'dark' : 'light',
+  palette: VALID_PALETTE_IDS.includes(saved?.palette) ? saved.palette : 'default',
   bgTheme: saved?.bgTheme || DEFAULT_PREFS.bgTheme,
   customBgColor: saved?.customBgColor || DEFAULT_PREFS.customBgColor,
   showGrain: saved?.showGrain !== undefined ? Boolean(saved.showGrain) : true,
@@ -118,6 +124,7 @@ let sessionSaveTimer = null;
 function persistPrefs() {
   savePrefs({
     theme: state.theme,
+    palette: state.palette,
     bgTheme: state.bgTheme,
     customBgColor: state.customBgColor,
     showGrain: state.showGrain,
@@ -136,17 +143,38 @@ function scheduleSessionSave() {
   }, 300);
 }
 
+function getActivePalette() {
+  return COLOR_PALETTES.find((p) => p.id === state.palette) || COLOR_PALETTES[0];
+}
+
+function getActiveAccentColor() {
+  return getActivePalette().primary;
+}
+
 function applyThemeAttrs() {
   const html = document.documentElement;
   html.setAttribute('data-theme', state.theme);
+  html.setAttribute('data-palette', state.palette);
   html.setAttribute('data-bg', state.bgTheme);
   if (state.bgTheme === 'custom') {
     html.style.setProperty('--custom-stage-bg', state.customBgColor);
   }
+  const palette = getActivePalette();
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', state.theme === 'dark' ? '#171b1d' : '#0f766e');
+    metaTheme.setAttribute('content', state.theme === 'dark' ? palette.darkBg : palette.primary);
   }
+}
+
+function cyclePalette() {
+  const idx = COLOR_PALETTES.findIndex((p) => p.id === state.palette);
+  const next = COLOR_PALETTES[(idx + 1) % COLOR_PALETTES.length];
+  state.palette = next.id;
+  applyThemeAttrs();
+  persistPrefs();
+  renderPreview();
+  if (state.showBgPopover) renderModalLayer();
+  showToast(`Theme: ${next.name}`);
 }
 
 function uid() {
@@ -295,7 +323,11 @@ function getPaperDisplayUnit() {
 function updateItem(id, patch, rerenderSidebar = false) {
   const idx = state.items.findIndex((i) => i.id === id);
   if (idx === -1) return;
-  state.items[idx] = { ...state.items[idx], ...patch };
+  const normalizedPatch = { ...patch };
+  if (Object.prototype.hasOwnProperty.call(normalizedPatch, 'copies')) {
+    normalizedPatch.copies = normalizeCopies(normalizedPatch.copies);
+  }
+  state.items[idx] = { ...state.items[idx], ...normalizedPatch };
   scheduleSessionSave();
   recompute();
   renderPreview();
@@ -308,10 +340,29 @@ function updateItem(id, patch, rerenderSidebar = false) {
 }
 
 function updateCardReadouts(item) {
+  const normalizedCopies = normalizeCopies(item.copies);
   const dimEl = document.querySelector(`[data-card-dim="${item.id}"]`);
   if (dimEl) {
     dimEl.textContent = formatDimPair(item.widthMm, item.heightMm, item.unit, state.dpi);
   }
+  // Keep every copy count badge & sibling input in sync for this photo
+  document.querySelectorAll(`[data-card-copies="${item.id}"]`).forEach((el) => {
+    el.textContent = `×${normalizedCopies}`;
+  });
+  document.querySelectorAll(`[data-field="copies"][data-id="${item.id}"]`).forEach((inp) => {
+    if (document.activeElement !== inp) {
+      inp.value = String(normalizedCopies);
+    }
+  });
+  // Refresh per-card total hint when multiple photos are loaded
+  document.querySelectorAll('[data-card-total-hint]').forEach((el) => {
+    const itemId = el.dataset.cardTotalHint;
+    const owner = state.items.find((x) => x.id === itemId);
+    if (!owner) return;
+    if (state.items.length > 1) {
+      el.textContent = `This: ${normalizeCopies(owner.copies)} • Sheet: ${latestLayout.totalPlaced}`;
+    }
+  });
   const card = document.querySelector(`[data-card="${item.id}"]`);
   if (card) {
     const isOver = latestLayout.oversizeIds.has(item.id);
@@ -408,6 +459,7 @@ function renderPreview() {
     transparent: false,
     isPreview: true,
     selectedItemId: state.selectedId,
+    accentColor: getActiveAccentColor(),
   });
 
   if (emptyOverlay) {
@@ -426,13 +478,21 @@ function renderPreview() {
   const chip = document.getElementById('stage-info-chip');
   if (chip) {
     const unit = getPaperDisplayUnit();
+    const total = latestLayout.totalPlaced;
+    const photoCount = state.items.length;
+    const copyLabel =
+      photoCount > 1
+        ? `${photoCount} photos • ${total} total`
+        : `${total} ${total === 1 ? 'copy' : 'copies'}`;
+    chip.title =
+      photoCount > 1
+        ? `${total} total printed copies across ${photoCount} uploaded photos`
+        : `${total} printed ${total === 1 ? 'copy' : 'copies'} on this layout`;
     chip.innerHTML = `
       <span class="mono">${escapeHtml(getSelectedPaperLabel())}</span>
       <span class="hide-mobile">•</span>
       <span class="hide-mobile">${escapeHtml(formatDimPair(area.pageW, area.pageH, unit, state.dpi))}</span>
-      <span>•</span>
-      <span class="mono">${latestLayout.totalPlaced}</span>
-      <span>${latestLayout.totalPlaced === 1 ? 'copy' : 'copies'}</span>
+      <span class="chip-count"><span class="mono">${escapeHtml(copyLabel)}</span></span>
     `;
   }
 
@@ -592,6 +652,15 @@ function renderShell() {
             </div>
           </div>
         </div>
+
+        <button
+          id="palette-fab"
+          class="palette-fab"
+          title="Switch Color Theme (Medusa / Vintage / Funky / Eco)"
+          aria-label="Switch Color Theme"
+        >
+          ${iconSvg('palette', 20)}
+        </button>
       </section>
     </main>
 
@@ -829,14 +898,20 @@ function buildPhotoCardHtml(item, index) {
         <div class="field">
           <div class="field-label">
             <span>Auto-Copy Quantity</span>
-            <span class="field-hint">${maxCopies > 0 ? `Max ${maxCopies}/page (${cols}×${rows})` : 'Oversize'}</span>
+            <span class="field-hint" data-card-total-hint="${item.id}">${
+              state.items.length > 1
+                ? `This: ${normalizeCopies(item.copies)} • Sheet: ${latestLayout.totalPlaced}`
+                : maxCopies > 0
+                  ? `Max ${maxCopies}/page (${cols}×${rows})`
+                  : 'Oversize'
+            }</span>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
-            <div class="stepper" style="flex:1;height:36px;">
-              <button class="stepper-btn" style="width:36px;" data-action="copy-dec" data-id="${item.id}">−</button>
+            <div class="stepper" style="flex:1;height:38px;">
+              <button class="stepper-btn" style="width:38px;" data-action="copy-dec" data-id="${item.id}" aria-label="Decrease copies">−</button>
               <input class="stepper-input" style="flex:1;width:auto;" type="number" inputmode="numeric" min="1" max="500"
-                data-field="copies" data-id="${item.id}" value="${item.copies}" aria-label="Copies count" />
-              <button class="stepper-btn" style="width:36px;" data-action="copy-inc" data-id="${item.id}">+</button>
+                data-field="copies" data-id="${item.id}" value="${normalizeCopies(item.copies)}" aria-label="Copies count" />
+              <button class="stepper-btn" style="width:38px;" data-action="copy-inc" data-id="${item.id}" aria-label="Increase copies">+</button>
             </div>
             <button class="btn btn-soft" data-action="fill-page" data-id="${item.id}" ${maxCopies === 0 ? 'disabled' : ''}>
               ${iconSvg('grid', 14)}
@@ -847,16 +922,16 @@ function buildPhotoCardHtml(item, index) {
 
         <div class="card-actions-bar">
           <div class="card-actions-left">
-            <button class="icon-btn" style="width:30px;height:30px;" title="Rotate 90°" data-action="rotate" data-id="${item.id}">
+            <button class="icon-btn" title="Rotate 90°" data-action="rotate" data-id="${item.id}">
               ${iconSvg('rotateCw', 14)}
             </button>
-            <button class="icon-btn" style="width:30px;height:30px;" title="Duplicate photo item" data-action="duplicate" data-id="${item.id}">
+            <button class="icon-btn" title="Duplicate photo item" data-action="duplicate" data-id="${item.id}">
               ${iconSvg('copy', 14)}
             </button>
-            <button class="icon-btn" style="width:30px;height:30px;" title="Move up" data-action="move-up" data-id="${item.id}" ${index === 0 ? 'disabled' : ''}>
+            <button class="icon-btn" title="Move up" data-action="move-up" data-id="${item.id}" ${index === 0 ? 'disabled' : ''}>
               ${iconSvg('arrowUp', 14)}
             </button>
-            <button class="icon-btn" style="width:30px;height:30px;" title="Move down" data-action="move-down" data-id="${item.id}" ${index === state.items.length - 1 ? 'disabled' : ''}>
+            <button class="icon-btn" title="Move down" data-action="move-down" data-id="${item.id}" ${index === state.items.length - 1 ? 'disabled' : ''}>
               ${iconSvg('arrowDown', 14)}
             </button>
           </div>
@@ -868,6 +943,16 @@ function buildPhotoCardHtml(item, index) {
       </div>
     `;
   }
+
+  const safeCopies = normalizeCopies(item.copies);
+  const headerControlHtml = isSelected
+    ? `<span class="copies-pill" data-card-copies="${item.id}" title="Copies for this photo">×${safeCopies}</span>`
+    : `<div class="stepper" onclick="event.stopPropagation()">
+         <button class="stepper-btn" data-action="copy-dec" data-id="${item.id}" aria-label="Decrease copies">−</button>
+         <input class="stepper-input" type="number" inputmode="numeric" min="1" max="500"
+           data-field="copies" data-id="${item.id}" value="${safeCopies}" aria-label="Copies" />
+         <button class="stepper-btn" data-action="copy-inc" data-id="${item.id}" aria-label="Increase copies">+</button>
+       </div>`;
 
   return `
     <div class="photo-card ${isSelected ? 'selected' : ''} ${isOver ? 'oversize' : ''}" data-card="${item.id}">
@@ -882,12 +967,7 @@ function buildPhotoCardHtml(item, index) {
             <span class="mini-tag ${isOver ? 'warn' : ''}">${isOver ? 'Oversize' : fitLabel}</span>
           </div>
         </div>
-        <div class="stepper" onclick="event.stopPropagation()">
-          <button class="stepper-btn" data-action="copy-dec" data-id="${item.id}" aria-label="Decrease copies">−</button>
-          <input class="stepper-input" type="number" inputmode="numeric" min="1" max="500"
-            data-field="copies" data-id="${item.id}" value="${item.copies}" aria-label="Copies" />
-          <button class="stepper-btn" data-action="copy-inc" data-id="${item.id}" aria-label="Increase copies">+</button>
-        </div>
+        ${headerControlHtml}
       </div>
       ${bodyHtml}
     </div>
@@ -1311,6 +1391,16 @@ function renderModalLayer() {
   if (!layer) return;
 
   if (state.showBgPopover) {
+    const paletteSwatches = COLOR_PALETTES.map((p) => {
+      const swatchBg = state.theme === 'dark' ? p.darkBg : p.lightBg;
+      return `
+        <button class="palette-btn ${state.palette === p.id ? 'active' : ''}" data-palette-choice="${p.id}">
+          <span class="palette-swatch" style="background:linear-gradient(135deg, ${p.primary} 55%, ${swatchBg} 55%);"></span>
+          <span class="swatch-name">${p.name}</span>
+        </button>
+      `;
+    }).join('');
+
     const swatches = BG_THEMES.map((t) => {
       const bg = state.theme === 'dark' ? t.previewDark : t.previewLight;
       return `
@@ -1325,12 +1415,31 @@ function renderModalLayer() {
       <div class="popover-backdrop" id="bg-backdrop">
         <div class="popover-card" onclick="event.stopPropagation()">
           <div class="section-header">
-            <strong style="font-size:13.5px;">Workspace Background</strong>
-            <button class="icon-btn" style="width:28px;height:28px;" id="close-bg-popover">${iconSvg('x', 16)}</button>
+            <strong style="font-family:var(--font-display);font-size:13px;letter-spacing:0.03em;">Theme &amp; Backdrop</strong>
+            <button class="icon-btn" style="width:30px;height:30px;" id="close-bg-popover">${iconSvg('x', 15)}</button>
           </div>
-          <div class="swatch-grid">${swatches}</div>
+
+          <div class="field">
+            <span class="field-label">Color Theme</span>
+            <div class="palette-grid">${paletteSwatches}</div>
+          </div>
+
+          <div class="segmented">
+            <button class="seg-btn ${state.theme === 'light' ? 'active' : ''}" data-mode-choice="light">
+              ${iconSvg('sun', 13)} Light
+            </button>
+            <button class="seg-btn ${state.theme === 'dark' ? 'active' : ''}" data-mode-choice="dark">
+              ${iconSvg('moon', 13)} Dark
+            </button>
+          </div>
+
+          <div class="field">
+            <span class="field-label">Workspace Backdrop</span>
+            <div class="swatch-grid">${swatches}</div>
+          </div>
+
           <div class="color-picker-row">
-            <span style="font-size:12px;font-weight:600;">Custom Color</span>
+            <span style="font-size:12px;font-weight:700;">Custom Backdrop</span>
             <div style="display:flex;align-items:center;gap:6px;">
               <input id="custom-bg-input" class="color-input" type="color" value="${state.customBgColor}" />
             </div>
@@ -1353,6 +1462,26 @@ function renderModalLayer() {
     layer.querySelector('#close-bg-popover')?.addEventListener('click', () => {
       state.showBgPopover = false;
       renderModalLayer();
+    });
+    layer.querySelectorAll('[data-palette-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.palette = btn.dataset.paletteChoice;
+        applyThemeAttrs();
+        persistPrefs();
+        renderPreview();
+        renderModalLayer();
+      });
+    });
+    layer.querySelectorAll('[data-mode-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.theme = btn.dataset.modeChoice === 'dark' ? 'dark' : 'light';
+        applyThemeAttrs();
+        persistPrefs();
+        const themeBtn = document.getElementById('theme-btn');
+        if (themeBtn) themeBtn.innerHTML = iconSvg(state.theme === 'dark' ? 'sun' : 'moon', 18);
+        renderPreview();
+        renderModalLayer();
+      });
     });
     layer.querySelectorAll('[data-bg-choice]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1499,7 +1628,10 @@ function bindShellEvents() {
     applyThemeAttrs();
     persistPrefs();
     document.getElementById('theme-btn').innerHTML = iconSvg(state.theme === 'dark' ? 'sun' : 'moon', 18);
+    renderPreview();
   });
+
+  document.getElementById('palette-fab')?.addEventListener('click', cyclePalette);
 
   document.getElementById('bg-btn')?.addEventListener('click', () => {
     state.showBgPopover = !state.showBgPopover;
@@ -1770,8 +1902,7 @@ function bindPhotosTabEvents(container) {
       if (field === 'copies') {
         const val = parseInt(input.value, 10);
         if (Number.isFinite(val) && val >= 1) {
-          const clamped = clamp(val, 1, 500);
-          updateItem(id, { copies: clamped }, false);
+          updateItem(id, { copies: normalizeCopies(val) }, false);
         }
         return;
       }
@@ -2063,7 +2194,7 @@ async function boot() {
       try {
         const img = await loadImageElement(item.dataUrl);
         imageMap.set(item.id, img);
-        valid.push(item);
+        valid.push({ ...item, copies: normalizeCopies(item.copies) });
       } catch {
         // Skip corrupted image entry safely
       }

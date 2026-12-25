@@ -153,6 +153,7 @@ export function renderPageToCanvas(canvas, page, area, paper, imageMap, options 
     transparent = false,
     isPreview = false,
     selectedItemId = null,
+    accentColor = 'rgba(142, 108, 239, 0.85)',
   } = options;
 
   const widthPx = Math.max(1, Math.round(area.pageW * pxPerMm));
@@ -197,7 +198,7 @@ export function renderPageToCanvas(canvas, page, area, paper, imageMap, options 
     // Subtle selection indicator on preview only (never printed/exported)
     if (isPreview && selectedItemId && p.itemId === selectedItemId && !p.isOversize) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(15, 118, 110, 0.72)';
+      ctx.strokeStyle = accentColor;
       ctx.lineWidth = Math.max(1.5, 0.35 * pxPerMm);
       ctx.strokeRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
       ctx.restore();

@@ -18,8 +18,8 @@ export default defineConfig({
         short_name: 'BITZ Print',
         description:
           'Exact-size photo layout and print sheet maker. Auto-align, auto-copy, type-mode resizing, export PDF/JPG/PNG/DOCX/ZIP. Works offline.',
-        theme_color: '#0f766e',
-        background_color: '#f4f5f3',
+        theme_color: '#8e6cef',
+        background_color: '#F0F3F8',
         display: 'standalone',
         orientation: 'any',
         start_url: './',

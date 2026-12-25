@@ -4,6 +4,12 @@
 
 const EPS = 0.05; // 0.05 mm floating tolerance
 
+export function normalizeCopies(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 1;
+  return Math.min(500, Math.max(1, Math.floor(num)));
+}
+
 export function getPageSizeMm(paper) {
   const w = Math.max(20, Number(paper.widthMm) || 210);
   const h = Math.max(20, Number(paper.heightMm) || 297);
@@ -76,7 +82,7 @@ export function computeLayout(items, paper) {
 
   for (const item of items) {
     const { boxW, boxH, rotation } = getEffectiveItemBox(item);
-    const copies = Math.min(500, Math.max(1, Math.floor(Number(item.copies) || 1)));
+    const copies = normalizeCopies(item.copies);
     const isOversize = boxW > area.printableW + EPS || boxH > area.printableH + EPS;
     if (isOversize) {
       oversizeIds.add(item.id);
